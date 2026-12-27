@@ -1,8 +1,4 @@
-# scientific-visualization · 科研数据可视化 Skill
-
-可复现、可投稿的科研图表工作流：数据清洗 → 统计 → 图表选择 → 视觉编码 → 图注 → 发表级导出，附可复用 Python 工具库 `vislib.py`。一个可被 Agent 调用的 SKILL.md，把「原始数据表」变成「可直接进入投稿或正式报告的图件」，并保证从数据到成图每一步可复核、可重跑。
-
----
+# scientific-visualization Skill：使用与方法说明
 
 ## 这是什么
 
@@ -25,6 +21,7 @@ resources/caption_template.md  # 图注模板
 resources/checklist.md         # 交付前自检清单
 resources/data_dict_template.md# 数据字典模板
 examples/minimal_example.md    # 最小调用示例（示意）
+examples/full_walkthrough.md   # 端到端完整走查（load_case → save_result）
 ```
 
 ## 依赖与安装
