@@ -50,23 +50,22 @@ if anova:
 corr, pval = vislib.correlation_matrix(cleaned[["x", "y", "z"]])
 ```
 
-## 3. 绘图 + 导出
+## 3. 绘图 + 导出（用配方，一个调用即可）
 
 ```python
-import matplotlib.pyplot as plt
 vislib.apply_style()
 
-fig, ax = vislib.new_figure(cols=1, ratio=0.75)
 gs = vislib.group_summary(cleaned, "group", "value", "ci")
-ax.bar(gs.index.astype(str), gs["mean"], yerr=gs["error"], capsize=3,
-       color=vislib.categorical_palette(len(gs)), edgecolor="black", linewidth=0.6)
-ax.set_ylim(0, None)                       # 条形图基线从 0
-ax.set_xlabel("分组")
-ax.set_ylabel("指标值（单位）")
-vislib.export_figure(fig, "fig_value_by_group",
-                     formats=("pdf", "svg", "png"), dpi=300, outdir="/app/output")
-plt.close(fig)
+fig_paths = vislib.plot_grouped_bar(
+    gs, "/app/output", "fig_value_by_group",
+    y_unit="单位", error_semantics="95%CI")
+# fig_paths = ["/app/output/fig_value_by_group.pdf",
+#              "/app/output/fig_value_by_group.svg",
+#              "/app/output/fig_value_by_group.png"]
 ```
+
+> 其它场景直接换配方：`plot_correlation_heatmap` / `plot_scatter_regression` /
+> `plot_grouped_boxplot` / `plot_pca_biplot`，或 `pd.plotting.scatter_matrix` 画成对散点。
 
 ## 4. 一致性校验 + 写 result.json
 
