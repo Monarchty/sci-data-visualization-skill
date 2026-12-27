@@ -95,6 +95,21 @@ description: Produce reproducible, publication-grade figures from research and t
 
 **规则**：先 `audit` 判明每列是连续/分类/时间；连续目标 + 连续特征优先「散点 + 回归 + r/p」；多类比较优先「位置/长度编码 + 误差线」；量纲差异大的多维数据先标准化再降维。所有统计量必须来自实际计算并写进图注与 `result.json`，不凭印象填写。
 
+### 图件配方（直接调用，不要手写绘图代码）
+
+`vislib` 已内置 5 个「一个调用 = 一张正确图」的配方，全部含基线从 0、误差线、Okabe–Ito 色盲配色、显著性星号、英文图内标签（避免缺中文字体时乱码）、PDF/SVG+300dpi 导出：
+
+| 场景 | 调用 | 说明 |
+|-|-|-|
+| 相关矩阵 | `plot_correlation_heatmap(corr, pval, outdir, stem)` | 格子内标 r，p<0.05 加星号，色标 [-1,1] |
+| 散点 + 回归 | `plot_scatter_regression(df, x, y, outdir, stem, x_unit=..., y_unit=...)` | 标 Pearson r/p 与回归方程 |
+| 分组条形 | `plot_grouped_bar(group_summary_df, outdir, stem, y_unit=..., error_semantics="95%CI")` | 基线 0 + 误差线 |
+| 分组箱线 | `plot_grouped_boxplot(df, group_col, value_col, outdir, stem, y_unit=...)` | 分布 + 离群点 |
+| PCA 双标图 | `plot_pca_biplot(coords, loadings, labels, explained, outdir, stem)` | 轴标带方差解释率 + 载荷箭头 |
+| 成对散点矩阵 | `pd.plotting.scatter_matrix(df, alpha=0.5, figsize=(8,8))` | 多特征两两散点（pandas 内置） |
+
+调用后把返回的文件路径填入 `result.json` 的 `figures`；中文说明放进 `build_caption()` 生成的图注（文本，不受字体影响）。
+
 ## 第 4 步：视觉编码
 
 1. **映射优先级**：位置 > 长度 > 斜率/角度 > 面积 > 颜色/明度 > 形状。能用位置/长度表达的差异，不用面积或角度（避免夸大）。
