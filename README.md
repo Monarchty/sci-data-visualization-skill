@@ -58,6 +58,7 @@ examples/full_walkthrough.md   # 端到端完整走查（load_case → save_resu
 - **发表级导出规格**：期刊栏宽（89/140/183 mm）、300/600 dpi、字体嵌入、字号下限。
 - **数据画像 → 图策略**：按数据形态（多连续回归 / 少特征多类 / 高维化学特征）快速定位图件与必备统计。
 - **统计辅助**：`correlation_matrix`（r + p）、`pca_coords`（标准化 PCA + 方差解释率）、`group_summary`（n/mean/sd/se/ci）直接可用。
+- **图件配方**：`plot_correlation_heatmap` / `plot_scatter_regression` / `plot_grouped_bar` / `plot_grouped_boxplot` / `plot_pca_biplot` —— 一个调用得到一张基线从 0、带误差线、色盲配色、显著性星号、英文标签、300dpi 的可投稿图。
 - **一致性校验**：`verify_consistency` 把图上关键数值回溯到源数据，杜绝「图漂亮但数值对不上」。
 
 ## 适用范围与限制
