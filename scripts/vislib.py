@@ -674,6 +674,137 @@ def significance_stars(p: Optional[float]) -> str:
     return "n.s."
 
 
+# ----------------------------------------------------------------------------
+# 11. 图件配方（一个调用 = 一张正确、可投稿的图）
+# ----------------------------------------------------------------------------
+
+
+def plot_correlation_heatmap(corr: pd.DataFrame, pval: Optional[pd.DataFrame] = None,
+                             outdir: str = ".", stem: str = "corr_heatmap",
+                             cmap: str = "RdBu_r", cols: float = 2) -> List[str]:
+    """相关矩阵热图：格子内标注 r，p<0.05 加星号，色标范围 [-1,1]。"""
+    fig, ax = plt.subplots(figsize=figure_size(cols, ratio=1.0))
+    im = ax.imshow(corr.values.astype(float), cmap=cmap, vmin=-1.0, vmax=1.0)
+    n = len(corr.columns)
+    ax.set_xticks(range(n))
+    ax.set_xticklabels([str(c) for c in corr.columns], rotation=45, ha="right", fontsize=6)
+    ax.set_yticks(range(n))
+    ax.set_yticklabels([str(c) for c in corr.columns], fontsize=6)
+    for i in range(n):
+        for j in range(n):
+            v = float(corr.values[i, j])
+            lab = f"{v:.2f}"
+            if pval is not None:
+                pv = float(pval.values[i, j])
+                if pv < 0.05:
+                    lab += significance_stars(pv)
+            ax.text(j, i, lab, ha="center", va="center", fontsize=5.5)
+    cbar = fig.colorbar(im, ax=ax, shrink=0.8)
+    cbar.set_label("r", fontsize=6.5)
+    ax.set_title("Correlation matrix (* p<0.05, ** p<0.01, *** p<0.001)", fontsize=7)
+    paths = export_figure(fig, stem, formats=("pdf", "svg", "png"), dpi=300, outdir=outdir)
+    plt.close(fig)
+    return paths
+
+
+def plot_scatter_regression(df: pd.DataFrame, x_col: str, y_col: str,
+                            outdir: str = ".", stem: str = "scatter_regression",
+                            cols: float = 1, x_unit: str = "", y_unit: str = "") -> List[str]:
+    """散点 + 最小二乘回归线 + Pearson r/p 标注。"""
+    from scipy import stats as _st
+    m = pd.concat([df[x_col], df[y_col]], axis=1).dropna().astype(float)
+    x, y = m[x_col].values, m[y_col].values
+    r, p = _st.pearsonr(x, y)
+    slope, intercept = np.polyfit(x, y, 1)
+    fig, ax = new_figure(cols=cols, ratio=0.8)
+    ax.scatter(x, y, s=8, alpha=0.6, edgecolors="none", color="#0072B2")
+    xs = np.linspace(x.min(), x.max(), 100)
+    ax.plot(xs, slope * xs + intercept, color="#D55E00", lw=1.0,
+            label=f"y = {slope:.3f}x + {intercept:.3f}")
+    ax.set_xlabel(f"{x_col}{(' (' + x_unit + ')') if x_unit else ''}")
+    ax.set_ylabel(f"{y_col}{(' (' + y_unit + ')') if y_unit else ''}")
+    ax.text(0.03, 0.97, f"r = {r:.3f}, p = {p:.3g} {significance_stars(p)}",
+            transform=ax.transAxes, va="top", fontsize=7)
+    ax.legend(fontsize=6.5)
+    paths = export_figure(fig, stem, formats=("pdf", "svg", "png"), dpi=300, outdir=outdir)
+    plt.close(fig)
+    return paths
+
+
+def plot_grouped_bar(summary: pd.DataFrame, outdir: str = ".", stem: str = "grouped_bar",
+                     value_col: str = "mean", error_col: str = "error",
+                     y_unit: str = "", error_semantics: str = "95%CI") -> List[str]:
+    """分组条形图：基线从 0，带误差线，颜色 Okabe–Ito。"""
+    fig, ax = new_figure(cols=1, ratio=0.75)
+    cats = [str(c) for c in summary.index]
+    colors = categorical_palette(len(cats))
+    ax.bar(cats, summary[value_col].values, yerr=summary[error_col].values,
+           capsize=3, color=colors, edgecolor="black", linewidth=0.6)
+    ax.set_ylim(0, None)
+    ax.set_ylabel(f"{value_col}{(' (' + y_unit + ')') if y_unit else ''}")
+    ax.set_xlabel("Group")
+    ax.set_title(f"Error bars: {error_semantics}", fontsize=7)
+    paths = export_figure(fig, stem, formats=("pdf", "svg", "png"), dpi=300, outdir=outdir)
+    plt.close(fig)
+    return paths
+
+
+def plot_grouped_boxplot(df: pd.DataFrame, group_col: str, value_col: str,
+                         outdir: str = ".", stem: str = "grouped_boxplot",
+                         y_unit: str = "") -> List[str]:
+    """按组箱线图（展示分布 + 离群点）。"""
+    fig, ax = new_figure(cols=1, ratio=0.75)
+    groups = [g[value_col].dropna().values for _, g in df.groupby(group_col)]
+    names = [str(n) for n, _ in df.groupby(group_col)]
+    bp = ax.boxplot(groups, tick_labels=names, patch_artist=True,
+                    medianprops=dict(color="black", lw=0.8))
+    colors = categorical_palette(len(groups))
+    for patch, c in zip(bp["boxes"], colors):
+        patch.set_facecolor(c)
+        patch.set_alpha(0.7)
+    ax.set_xlabel(group_col)
+    ax.set_ylabel(f"{value_col}{(' (' + y_unit + ')') if y_unit else ''}")
+    paths = export_figure(fig, stem, formats=("pdf", "svg", "png"), dpi=300, outdir=outdir)
+    plt.close(fig)
+    return paths
+
+
+def plot_pca_biplot(coords: pd.DataFrame, loadings: pd.DataFrame, labels: Optional[Any] = None,
+                    explained: Optional[Any] = None, outdir: str = ".",
+                    stem: str = "pca_biplot") -> List[str]:
+    """标准化 PCA 双标图：样本点 + 载荷箭头；轴标带方差解释率。"""
+    fig, ax = new_figure(cols=1, ratio=0.9)
+    if labels is None:
+        ax.scatter(coords.iloc[:, 0], coords.iloc[:, 1], s=8, alpha=0.6,
+                   color="#0072B2", edgecolors="none")
+    else:
+        cats = pd.Series(list(labels)).astype(str)
+        colors = categorical_palette(cats.nunique())
+        for c, col in zip(sorted(cats.unique()), colors):
+            mask = cats.values == c
+            ax.scatter(coords.iloc[:, 0].values[mask], coords.iloc[:, 1].values[mask],
+                       s=8, alpha=0.6, color=col, edgecolors="none", label=str(c))
+        ax.legend(fontsize=6.5)
+    xl, yl = f"PC1", f"PC2"
+    if explained is not None:
+        xl += f" ({float(explained[0]) * 100:.1f}%)"
+        yl += f" ({float(explained[1]) * 100:.1f}%)"
+    ax.set_xlabel(xl)
+    ax.set_ylabel(yl)
+    # 载荷箭头
+    scale = max(coords.iloc[:, 0].abs().max(), coords.iloc[:, 1].abs().max())
+    for feat in loadings.index:
+        ax.annotate("", xy=(loadings.loc[feat, "PC1"] * scale, loadings.loc[feat, "PC2"] * scale),
+                    xytext=(0, 0), arrowprops=dict(arrowstyle="->", color="gray", lw=0.6))
+        ax.text(loadings.loc[feat, "PC1"] * scale * 1.1, loadings.loc[feat, "PC2"] * scale * 1.1,
+                str(feat), fontsize=6, color="gray")
+    ax.axhline(0, color="black", lw=0.5, alpha=0.3)
+    ax.axvline(0, color="black", lw=0.5, alpha=0.3)
+    paths = export_figure(fig, stem, formats=("pdf", "svg", "png"), dpi=300, outdir=outdir)
+    plt.close(fig)
+    return paths
+
+
 if __name__ == "__main__":
     # 最小自检：构造一份示例数据，跑通主要函数（不写文件到工作区外）
     demo = pd.DataFrame({
