@@ -537,6 +537,143 @@ def group_summary(df: pd.DataFrame, group_col: str, value_col: str,
     return out
 
 
+# ----------------------------------------------------------------------------
+# 9. 案例加载与 result.json 保存（保证 output_contract 字段不丢）
+# ----------------------------------------------------------------------------
+
+
+def load_case(path: str) -> Dict[str, Any]:
+    """读取 /input/case.json，提取 case_id、数据文件路径、output_contract 字段清单。
+
+    兼容常见字段命名：case_id/id/challenge_id；data/data_path/data_file/dataset/input_file；
+    output_contract/expected_output 可为 dict（字段名=说明）或 list（元素含 name）。
+    """
+    import json as _json
+    with open(path, "r", encoding="utf-8") as f:
+        case = _json.load(f)
+
+    case_id = case.get("case_id") or case.get("id") or case.get("challenge_id")
+
+    data_path = None
+    for k in ("data", "data_path", "data_file", "dataset", "input_file"):
+        if k not in case:
+            continue
+        v = case[k]
+        if isinstance(v, str):
+            data_path = v
+        elif isinstance(v, dict):
+            data_path = v.get("path") or v.get("file") or v.get("url")
+        if data_path:
+            break
+
+    oc = case.get("output_contract") or case.get("expected_output") or {}
+    if isinstance(oc, dict):
+        required_fields = list(oc.keys())
+    elif isinstance(oc, list):
+        required_fields = [x.get("name") if isinstance(x, dict) else str(x) for x in oc]
+    else:
+        required_fields = []
+
+    return {"case_id": case_id, "data_path": data_path,
+            "output_contract": oc, "required_fields": required_fields, "raw": case}
+
+
+def save_result(result: Dict[str, Any], outdir: str = ".",
+                required_fields: Optional[Sequence[str]] = None,
+                case_id: Any = None) -> str:
+    """把 result 与 output_contract 必需字段合并后写 result.json。
+
+    缺失的必需字段填 null，并在 anomalies 里记录（绝不静默省略字段名）。
+    """
+    import json as _json
+    out = dict(result)
+    if case_id is not None:
+        out.setdefault("case_id", case_id)
+    anomalies = list(out.get("anomalies", []) or [])
+    missing = [f for f in (required_fields or []) if f not in out]
+    for f in missing:
+        out[f] = None
+    if missing:
+        anomalies.append({"kind": "missing_output_contract_field",
+                          "detail": "未提供字段，已填 null: " + ", ".join(missing)})
+    if anomalies:
+        out["anomalies"] = anomalies
+    os.makedirs(outdir, exist_ok=True)
+    path = os.path.join(outdir, "result.json")
+    with open(path, "w", encoding="utf-8") as f:
+        _json.dump(out, f, ensure_ascii=False, indent=2)
+    return path
+
+
+# ----------------------------------------------------------------------------
+# 10. 显著性检验与正态性
+# ----------------------------------------------------------------------------
+
+
+def normality_test(series: Any, alpha: float = 0.05) -> Optional[Dict[str, Any]]:
+    """Shapiro-Wilk 正态性检验；返回 {W, p, normal, n}。scipy 缺失时返回 None。"""
+    s = pd.Series(series).dropna()
+    if len(s) < 3:
+        return None
+    try:
+        from scipy import stats as _st
+        W, p = _st.shapiro(s.values.astype(float))
+        return {"W": float(W), "p": float(p), "normal": bool(p >= alpha), "n": int(len(s))}
+    except ImportError:
+        return None
+
+
+def anova(df: pd.DataFrame, group_col: str, value_col: str) -> Optional[Dict[str, Any]]:
+    """单因素 ANOVA（F、p）。scipy 缺失时返回 None。"""
+    try:
+        from scipy import stats as _st
+    except ImportError:
+        return None
+    groups = [g[value_col].dropna().values.astype(float) for _, g in df.groupby(group_col)]
+    if len(groups) < 2:
+        return None
+    F, p = _st.f_oneway(*groups)
+    return {"F": float(F), "p": float(p), "n_groups": len(groups)}
+
+
+def pairwise_tests(df: pd.DataFrame, group_col: str, value_col: str,
+                   correction: str = "bonferroni") -> Optional[List[Dict[str, Any]]]:
+    """两两 Welch t 检验 + Bonferroni 校正；返回列表，元素含 pair/t/p/p_adj/n1/n2。"""
+    try:
+        from scipy import stats as _st
+    except ImportError:
+        return None
+    groups = [(str(n), g[value_col].dropna().values.astype(float))
+              for n, g in df.groupby(group_col)]
+    m = len(groups)
+    n_comparisons = m * (m - 1) // 2
+    out = []
+    for i in range(m):
+        for j in range(i + 1, m):
+            a, b = groups[i][1], groups[j][1]
+            if len(a) < 2 or len(b) < 2:
+                continue
+            t, p = _st.ttest_ind(a, b, equal_var=False)
+            out.append({"pair": f"{groups[i][0]} vs {groups[j][0]}",
+                        "t": float(t), "p": float(p),
+                        "p_adj": float(min(1.0, p * n_comparisons)) if correction == "bonferroni" else float(p),
+                        "n1": int(len(a)), "n2": int(len(b))})
+    return out
+
+
+def significance_stars(p: Optional[float]) -> str:
+    """p 值 → 星号标注。"""
+    if p is None or (isinstance(p, float) and p != p):  # NaN
+        return "n.s."
+    if p < 0.001:
+        return "***"
+    if p < 0.01:
+        return "**"
+    if p < 0.05:
+        return "*"
+    return "n.s."
+
+
 if __name__ == "__main__":
     # 最小自检：构造一份示例数据，跑通主要函数（不写文件到工作区外）
     demo = pd.DataFrame({
