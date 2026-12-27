@@ -1,0 +1,42 @@
+# matplotlib 全局样式：科研图件默认规格
+# 用法：plt.style.use("/skills/weekly-skill/resources/style.mplstyle")
+
+# —— 字体嵌入（矢量导出必需）——
+pdf.fonttype: 42          # TrueType 嵌入 PDF
+ps.fonttype: 42           # TrueType 嵌入 PS
+svg.fonttype: none        # SVG 保留文本路径，便于期刊排版
+
+# —— 字号（正文图不小于 6 pt，绝对下限 5 pt）——
+font.size: 7
+axes.labelsize: 7
+axes.titlesize: 7
+xtick.labelsize: 6.5
+ytick.labelsize: 6.5
+legend.fontsize: 6.5
+legend.title_fontsize: 7
+
+# —— 线条与标记 ——
+lines.linewidth: 1.0
+lines.markersize: 3.0
+axes.linewidth: 0.6
+xtick.major.width: 0.6
+ytick.major.width: 0.6
+errorbar.capsize: 2.0
+
+# —— 网格与边框 ——
+axes.grid: True
+grid.alpha: 0.25
+grid.linestyle: -
+grid.linewidth: 0.5
+axes.spines.top: False
+axes.spines.right: False
+
+# —— 图例 ——
+legend.frameon: False
+legend.loc: best
+
+# —— 色彩循环（Okabe–Ito 色盲安全，与 vislib.okabe_ito 一致）——
+axes.prop_cycle: cycler('color', ['#0072B2', '#E69F00', '#009E73', '#CC79A7', '#56B4E9', '#D55E00', '#F0E442', '#000000'])
+
+# —— 可复现性 ——
+svg.hashsalt: vislib
