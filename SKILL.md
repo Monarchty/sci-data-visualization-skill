@@ -52,15 +52,16 @@ description: Produce reproducible, publication-grade figures from research and t
 
 ## 第 2 步：统计假设与误差线
 
-1. **正态性**：`scipy.stats.shapiro`（n ≤ 5000，报告 W 与 p）；大样本辅以直方图/QQ 图目测。**不满足正态**或 n 很小时：位置用中位数 + IQR，比较用非参数检验（Mann–Whitney U / Wilcoxon / Kruskal–Wallis）。
-2. **方差齐性**：Levene 检验；方差不齐时注明并选用 Welch 校正。
-3. **误差线口径三选一并写进图注**，不得只写「±误差」：
+1. **正态性**：用 `vislib.normality_test(series)`（Shapiro-Wilk，n ≤ 5000，报告 W、p 与 `normal` 布尔）；大样本辅以直方图/QQ 图目测。**不满足正态**或 n 很小时：位置用中位数 + IQR，比较用非参数检验（Mann–Whitney U / Wilcoxon / Kruskal–Wallis）。
+2. **方差齐性**：Levene 检验；方差不齐时注明并选用 Welch 校正——两两比较默认用 `vislib.pairwise_tests()`（内部即 Welch t 检验），不要用等方差 t 检验。
+3. **组间比较**：≥3 组先做单因素 ANOVA（`vislib.anova()`），显著（p<0.05）再做两两比较（`vislib.pairwise_tests()`，Bonferroni 校正，报告 `p_adj`）。星号标注用 `vislib.significance_stars(p)`。
+4. **误差线口径三选一并写进图注**，不得只写「±误差」：
    - **SD（标准差）**：描述样本**离散程度**；
    - **SE（标准误）= SD/√n**：描述**均值估计精度**；
    - **95% CI（置信区间）**：均值 ± t₀.₀₂₅·SE，描述**总体均值范围**。
    同一图内所有误差线口径必须一致。
-4. **显著性标记**：两两比较或分组比较时用 `*`(p<0.05)、`**`(p<0.01)、`***`(p<0.001)，或直接标注 p 值；图注写明「多重比较是否校正（如 Bonferroni/FDR）」，未校正则如实说明。
-5. **样本量**：图注写明每组的 `n`。
+5. **显著性标记**：两两比较或分组比较时用 `*`(p<0.05)、`**`(p<0.01)、`***`(p<0.001)，或直接标注 p 值；图注写明「多重比较是否校正（如 Bonferroni/FDR）」，未校正则如实说明。
+6. **样本量**：图注写明每组的 `n`。
 
 ## 第 3 步：图表选择（决策表）
 
@@ -166,7 +167,20 @@ description: Produce reproducible, publication-grade figures from research and t
 
 **关键（避免被判 partial）**：案例 `task.md` / `case.json` 里若提供了 `output_contract`（或 verifier 要求的字段清单），必须**逐字复制其全部字段名**到 `result.json` 顶层，与上述字段合并；能填的填真实值，填不了的值填 `null` 或 `"unknown"` 并在 `anomalies` 说明原因。**绝不能省略字段名**——缺一个必填字段就会判不完整。`case_id` 必须取自 `case.json`，不得自造。
 
+**用代码保证不丢字段**：第一步用 `vislib.load_case("/input/case.json")` 读取 `case_id`、`data_path`、`required_fields`；最后用 `vislib.save_result(result, "/app/output", required_fields=case["required_fields"], case_id=case["case_id"])` 写盘——它会自动把缺失的必需字段填 `null` 并记入 `anomalies`，从机制上杜绝「漏字段」。
+
 `partial` 时必须写清缺失的部分与原因；`failed` 时必须写清失败步骤与证据。**不得**伪造缺失的软件状态或科学数据。
+
+### 每个案例 /app/output 的最小交付清单
+
+缺一不可，按此核对后再退出：
+
+1. `result.json` —— 含 `case_id` + 全部 `output_contract` 字段 + 标准字段（用 `save_result` 生成）。
+2. `plot_*.py` —— 从零可重跑的绘图脚本（含数据读取、清洗、统计、绘图、导出）。
+3. `fig_*.pdf` + `fig_*.png`（300 dpi）—— 实际图件。
+4. `cleaning_log.md` —— 每处数据改动留痕。
+5. `provenance.md` —— 图上每个关键数值 ↔ 源数据/统计量逐项对应。
+6. `work_log.md` —— 版本、随机种子、运行时间、失败与异常说明。
 
 ## 异常处理（识别 → 处置 → 说明）
 
@@ -215,6 +229,7 @@ description: Produce reproducible, publication-grade figures from research and t
 - `resources/checklist.md`：可打印的交付前自检清单。
 - `resources/data_dict_template.md`：数据字典模板（供 Agent 从案例字典整理）。
 - `examples/minimal_example.md`：最小调用示例（**示意输出，非正式案例答案**）。
+- `examples/full_walkthrough.md`：端到端完整走查（`load_case` → 审计清洗 → 统计 → 绘图 → 一致性校验 → `save_result`），可整段照用。
 
 ## 禁止事项
 
